@@ -1,0 +1,7 @@
+{
+  "optimisation_seconds": 110.09911322593689,
+  "deadline_hit": false,
+  "budget_min": 90.0,
+  "trials_per_window": 32,
+  "workers": 4
+}
