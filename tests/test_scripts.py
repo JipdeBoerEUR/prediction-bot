@@ -65,8 +65,10 @@ def test_saved_trades_contain_no_prices(tmp_path):
 
 
 def test_published_trade_files_contain_no_prices():
-    for name in ("base", "stress", "gross"):
-        columns = pd.read_csv(ROOT / "results" / f"oos_trades_{name}.csv", nrows=0).columns
+    paths = list((ROOT / "results").rglob("oos_trades_*.csv"))
+    assert paths
+    for path in paths:
+        columns = pd.read_csv(path, nrows=0).columns
         assert not {"entry_px", "exit_px"} & set(columns)
 
 
