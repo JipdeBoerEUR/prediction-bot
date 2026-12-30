@@ -1,0 +1,6 @@
+# Same line endings in the repo on Windows and Linux.
+* text=auto
+
+# download_manifest.json holds the SHA-256 of this exact file, so git must not
+# change its line endings.
+data/sp500_membership_raw.csv -text

@@ -1,7 +1,0 @@
-{
-  "permissions": {
-    "allow": [
-      "Bash(Test-Path \"C:\\\\Users\\\\jipsd\\\\prediction-bot\\\\requirements.txt\")"
-    ]
-  }
-}
