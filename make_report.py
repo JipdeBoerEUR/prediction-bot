@@ -472,8 +472,8 @@ per sections 6–7, would not necessarily help out-of-sample).
 8. **Adjusted prices:** dividend-adjusted, so dividends are treated as reinvested
    for longs; shorts implicitly pay them (correct direction).
 9. **Index membership is not checked every day.** The graph is rebuilt every 21 trading days, so
-   a stock that leaves the index can stay in it until the next rebuild. H&R Block (HRB) was
-   bought on 2020-09-21, the day it left the index, and sold a day later.
+   a stock that leaves the index can stay in it until the next rebuild. Robert Half (RHI) was
+   bought on 2024-06-24, the day it left the index, and sold a day later.
 
 ## 10. Reproduce
 
