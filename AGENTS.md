@@ -6,7 +6,7 @@ Instructions for every coding agent in this repo (Codex, Claude Code and others)
 
 This is a small research project, not a trading bot. It answers one question: **does an S&P 500 stock that lags its correlated peers catch up, and does that survive trading costs?**
 
-The answer is a small edge before costs and a loss after them. That negative result is the outcome of the project. Presenting it clearly and correctly is the goal; making it look better is not.
+The answer from the corrected backtest: any edge before costs is too weak to tell apart from zero, and after costs the strategy loses money. That negative result is the outcome of the project. Presenting it clearly and correctly is the goal; making it look better is not.
 
 ## Start of every session
 
@@ -49,19 +49,21 @@ If you rename a file or command, update this table in the same PR.
 | `make_report.py` | Turns `results/` into the report and charts |
 | `tests/` | Small synthetic tests, no price file needed |
 | `results/` | The only source for published numbers. Known issues are in `results/AUDIT.md` |
+| `results/original/` | The run before the correction. Never change these files |
+| `CORRECTION.md` | The plan of the correction, written before the corrected run. Never change it afterwards |
 | `data/` | Local input data. The price file is never committed |
 
 ## Reference numbers
 
-Out-of-sample, 2019-01-02 to 2026-09-30. Source: `results/summary.json`.
+Out-of-sample, 2019-01-02 to 2026-09-29, corrected run. Source: `results/summary.json`. The original run gave -1.8% a year and Sharpe -0.16 after base costs (`results/original/summary.json`).
 
 | Book | Key in `summary.json` | CAGR | Sharpe | Max drawdown |
 |---|---|---|---|---|
-| Strategy, base costs | `oos_base` | -1.8% | -0.16 | -31.0% |
-| Strategy, stress costs | `oos_stress` | -15.8% | -1.87 | -74.9% |
-| Same signals, zero costs (diagnostic) | `oos_gross` | +5.9% | 0.69 | -23.4% |
-| Equal-weight universe | `ew_universe` | +14.3% | 0.76 | -40.0% |
-| SPY buy and hold | `spy_buy_hold` | +17.4% | 0.93 | -33.7% |
+| Strategy, base costs | `oos_base` | -4.8% | -0.51 | -43.9% |
+| Strategy, stress costs | `oos_stress` | -18.2% | -2.22 | -79.7% |
+| Same signals, zero costs (diagnostic) | `oos_gross` | +2.7% | 0.34 | -25.5% |
+| Equal-weight universe | `ew_universe` | +14.4% | 0.77 | -40.0% |
+| SPY buy and hold | `spy_buy_hold` | +17.3% | 0.93 | -33.7% |
 
 Base costs are 5 bp per side plus 0.5% per year borrow on shorts. Stress costs are 15 bp and 2%.
 
@@ -69,7 +71,7 @@ If a change moves any of these numbers, **stop and report it**. It is either a b
 
 ## Research rules
 
-1. **Never change the strategy, parameters, search space, test period or cost levels to improve the result.** All years up to September 2026 have been seen, so they can't serve as fresh test data.
+1. **Never change the strategy, parameters, search space, test period or cost levels to improve the result.** All years up to September 2026 have been seen, so they can't serve as fresh test data. One exception was made, by the owner: the correction in `CORRECTION.md` fixed code that didn't do what the method says, and was run once. It is finished and is no reason for another one.
 2. **No look-ahead.** A signal at the close of day *t* uses data up to *t* and trades at the open of *t+1*. Parameters for a test year use only earlier years. Keep the tests that prove this.
 3. **New analysis is a diagnostic.** Label it that way, use the saved parameters in `results/windows.csv`, and don't re-optimise.
 4. **Every published number needs a source** in `results/` or a script in this repo, named next to it.

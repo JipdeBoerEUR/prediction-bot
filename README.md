@@ -3,28 +3,42 @@
 A backtest of one question: does an S&P 500 stock that lags its correlated peers
 catch up, and does that survive trading costs?
 
-**There are signs of a small edge before costs, but the evidence is weak, and
-costs more than remove it.** This is a negative result.
+**In this backtest, any edge before costs is too weak to tell apart from zero, and
+after costs the strategy loses money.** This is a negative result.
 
 ## Result
 
-Out-of-sample backtest, 2019-01-02 to 2026-09-30, in 8 test windows.
+Out-of-sample backtest, 2019-01-02 to 2026-09-29, in 8 test windows.
 
 | Book | CAGR | Sharpe | Max drawdown |
 |---|---|---|---|
-| Strategy, 5 bp per side + 0.5%/yr borrow | -1.8% | -0.16 | -31.0% |
-| Strategy, 15 bp per side + 2%/yr borrow | -15.8% | -1.87 | -74.9% |
-| Same signals, zero costs (diagnostic, not achievable) | +5.9% | 0.69 | -23.4% |
-| Equal-weight S&P 500 members with prices | +14.3% | 0.76 | -40.0% |
-| SPY buy and hold | +17.4% | 0.93 | -33.7% |
+| Strategy, 5 bp per side + 0.5%/yr borrow | -4.8% | -0.51 | -43.9% |
+| Strategy, 15 bp per side + 2%/yr borrow | -18.2% | -2.22 | -79.7% |
+| Same signals, zero costs (diagnostic, not achievable) | +2.7% | 0.34 | -25.5% |
+| Equal-weight S&P 500 members with prices | +14.4% | 0.77 | -40.0% |
+| SPY buy and hold | +17.3% | 0.93 | -33.7% |
 
-Source: [`results/summary.json`](results/summary.json). The full method, results
-and limitations are in [`results/REPORT.md`](results/REPORT.md).
+The t-statistic of the zero-cost daily returns is 0.95, so that gain could easily be
+chance. Source: [`results/summary.json`](results/summary.json). The full method,
+results and limitations are in [`results/REPORT.md`](results/REPORT.md).
 
-These are the numbers of the original run. That run has three known issues, listed
-in [`results/AUDIT.md`](results/AUDIT.md): stocks without linked peers still got a
-signal, one filter looked ahead slightly, and the last day is incomplete. A
-corrected run will be added next to the original.
+### Original and corrected
+
+These are the numbers of a corrected run. A review of the original run found three
+errors: stocks without linked peers still got a signal, one filter looked ahead
+slightly, and the last day was incomplete. The fixes were written down in
+[`CORRECTION.md`](CORRECTION.md) and published before the corrected run, which was
+done once.
+
+| Strategy | Original: CAGR | Sharpe | Corrected: CAGR | Sharpe |
+|---|---|---|---|---|
+| Base costs | -1.8% | -0.16 | -4.8% | -0.51 |
+| Stress costs | -15.8% | -1.87 | -18.2% | -2.22 |
+| Zero costs (diagnostic) | +5.9% | 0.69 | +2.7% | 0.34 |
+
+The corrected result is worse. The new search also chose different parameters in all 8
+windows, which shows how fragile the result is. The original files are in
+[`results/original/`](results/original/).
 
 ## How it works
 
@@ -40,7 +54,7 @@ corrected run will be added next to the original.
   long/short book the direction of that bias is unknown.
 - Trading costs are modelled, not measured. The risk-free rate is set to 0%.
 - Beta is close to zero on average, but neutrality is not enforced. Daily net
-  exposure ranged from -51% to +40% of equity.
+  exposure ranged from -50% to +50% of equity.
 - The graph is rebuilt every 21 trading days, so a stock that has left the index
   can stay in it for a while.
 - The years up to 2026 were examined repeatedly, so they are not fresh test data.
