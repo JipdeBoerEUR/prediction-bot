@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 import optuna
 import pandas as pd
+import pytest
 
 import make_report
 import run_walkforward as rw
@@ -46,6 +47,15 @@ def test_optuna_study_can_be_saved_and_reopened(tmp_path, monkeypatch):
     study = rw._study(0)
     study.add_trial(optuna.trial.create_trial(value=1.5))
     assert [t.value for t in rw._study(0).trials] == [1.5]
+
+
+def test_year_without_completed_trial_stops_the_run(tmp_path, monkeypatch):
+    monkeypatch.setattr(rw, "OPTUNA_DIR", str(tmp_path / "optuna"))      # empty: no trials at all
+    monkeypatch.setattr(rw, "TEST_PERIODS", [("2018-06-01", "2018-06-29")])
+    _write_toy_data(tmp_path, n_days=1000)
+    md = rw.load_market_data(str(tmp_path))
+    with pytest.raises(SystemExit, match="2018 has no completed trial"):
+        rw.evaluate(md, 1, {}, str(tmp_path))
 
 
 def test_saved_trades_contain_no_prices(tmp_path):
