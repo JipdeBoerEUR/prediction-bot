@@ -4,8 +4,7 @@ Conventions
 -----------
 * Daily simple returns r_t = equity_t / equity_{t-1} − 1; 252 trading days/yr.
 * Sharpe = mean(r) / std(r) × √252 with a 0% risk-free rate (no T-bill data in
-  this environment; stated in the report — this flatters Sharpe in 2023-25
-  when T-bills paid ~5%).
+  this project; stated in the report).
 * Sortino = mean(r) / downside deviation × √252, downside deviation =
   √mean(min(r, 0)²) over ALL days (the standard definition).
 * Max drawdown = worst peak-to-trough fall of the equity curve.

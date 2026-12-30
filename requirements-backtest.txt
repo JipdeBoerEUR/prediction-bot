@@ -1,23 +1,17 @@
-# requirements-backtest.txt
-# ---------------------------------------------------------------------------
-# Minimal, EXACTLY pinned environment for the walk-forward backtest and the
-# parameter optimisation (cloud-backtest branch). Deliberately excludes the
-# live-trading / NLP stack (torch, transformers, BERTopic, chromadb, alpaca):
-# the backtest does not import any of it, and a smaller pinned set is what
-# makes a result reproducible months later.
+# Everything the research code needs, exactly pinned so a result can be
+# reproduced later. Python 3.11.
 #
-#   python -m pip install -r requirements-backtest.txt      (Python 3.11)
-# ---------------------------------------------------------------------------
+#   python -m pip install -r requirements-backtest.txt
+
 numpy==2.4.3
 pandas==3.0.1
 scipy==1.17.1
-pyarrow==25.0.1          # parquet price cache in bt_cache/
-yfinance==1.2.0          # price source (needs network access to *.yahoo.com)
-curl_cffi==0.13.0        # yfinance HTTP backend
-matplotlib==3.10.8       # equity / drawdown charts
-optuna==5.0.0            # TPE search with pruning
-SQLAlchemy==2.1.1        # optuna's on-disk study storage (checkpointing)
-alembic==1.20.0
-joblib==1.5.3
+pyarrow==25.0.1          # reads and writes the parquet files in data/
+yfinance==1.2.0          # price source, only used by download_data.py
+curl_cffi==0.13.0        # used by yfinance
+matplotlib==3.10.8       # charts
+optuna==5.0.0            # parameter search
+SQLAlchemy==2.1.1        # used by optuna
+alembic==1.20.0          # used by optuna
 pytest==9.1.1
 ruff==0.16.9

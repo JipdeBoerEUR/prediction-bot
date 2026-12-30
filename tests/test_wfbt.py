@@ -4,18 +4,13 @@ These use small made-up arrays ONLY to check the mechanics (maths identity,
 no look-ahead, fill timing, cost accounting). They produce no performance
 numbers — every reported result comes from real downloaded prices.
 """
-import os
-import sys
-
 import numpy as np
 import pandas as pd
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
-from statarb.sim_engine import build_adjacency_from_returns, solve_diffusion_residual  # noqa: E402
-from wfbt import signals  # noqa: E402
-from wfbt.data import MarketData  # noqa: E402
-from wfbt.sim import Costs, Params, Segment, simulate  # noqa: E402
+from wfbt import signals
+from wfbt.data import MarketData
+from wfbt.reference import build_adjacency_from_returns, solve_diffusion_residual
+from wfbt.sim import Costs, Params, Segment, simulate
 
 
 def _toy_md(T=400, N=15, seed=0, rets=None):
@@ -39,19 +34,19 @@ def _toy_md(T=400, N=15, seed=0, rets=None):
 
 # ── signals ──────────────────────────────────────────────────────────────────
 
-def test_batched_residuals_match_production_solver():
+def test_batched_residuals_match_simple_solver():
     md = _toy_md()
     win = md.rets[100:352]
     W = signals.build_weights(win, 0.3)
-    W_prod = build_adjacency_from_returns(pd.DataFrame(win), threshold=0.3).to_numpy()
-    np.testing.assert_allclose(W, W_prod, atol=1e-12)
+    W_simple = build_adjacency_from_returns(pd.DataFrame(win), threshold=0.3).to_numpy()
+    np.testing.assert_allclose(W, W_simple, atol=1e-12)
     X = md.rets[352:360]
     R = signals.residuals_for_block(X, W, alpha=0.7)
     for i in range(len(X)):
         np.testing.assert_allclose(R[i], solve_diffusion_residual(X[i], W, alpha=0.7), atol=1e-10)
 
 
-def test_residuals_with_gap_use_subgraph_like_production():
+def test_residuals_with_gap_use_subgraph_like_simple_solver():
     md = _toy_md()
     W = signals.build_weights(md.rets[100:352], 0.3)
     X = md.rets[352:354].copy()

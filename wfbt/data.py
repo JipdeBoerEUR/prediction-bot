@@ -65,7 +65,7 @@ def load_market_data(data_dir: str = "data", verify_hash: bool = True) -> Market
 
     manifest = {}
     if os.path.exists(manifest_path):
-        with open(manifest_path) as f:
+        with open(manifest_path, encoding="utf-8") as f:
             manifest = json.load(f)
         if verify_hash and manifest.get("prices_sha256") and manifest["prices_sha256"] != _sha256(prices_path):
             raise SystemExit("prices.parquet does not match the SHA-256 in download_manifest.json.")
@@ -115,6 +115,8 @@ def load_market_data(data_dir: str = "data", verify_hash: bool = True) -> Market
     # we'd get the wrong company's prices. A real S&P 500 member trades tens
     # of millions of dollars a day, so any stock whose MEDIAN dollar volume on
     # its index-member days is < $5M is treated as bad data and never traded.
+    # KNOWN ISSUE: this median uses the stock's whole history, so it looks ahead.
+    # It is the one look-ahead in the original run. See results/AUDIT.md.
     min_dv = 5e6
     med_dv = dollar_vol.where(member).median()
     reused = sorted(med_dv[med_dv < min_dv].index)

@@ -21,7 +21,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 
 OUT = "results"
 
-# Colours (validated categorical palette, light surface) — see dataviz notes.
+# Chart colours, light background.
 SURFACE, INK, INK2, GRID = "#fcfcfb", "#0b0b0b", "#52514e", "#e4e3df"
 C_STRAT, C_SPY, C_EW = "#2a78d6", "#eb6834", "#1baf7a"
 
@@ -145,15 +145,21 @@ def convergence(trials: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def read_text(path: str) -> str:
+    """Windows would otherwise read UTF-8 text as cp1252 and garble "−" and "→"."""
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
 def main() -> None:
-    s = json.load(open(os.path.join(OUT, "summary.json")))
+    s = json.loads(read_text(os.path.join(OUT, "summary.json")))
     daily = pd.read_csv(os.path.join(OUT, "oos_daily.csv"), index_col=0, parse_dates=True)
     byw = pd.read_csv(os.path.join(OUT, "oos_by_window.csv"))
     win = pd.read_csv(os.path.join(OUT, "windows.csv"))
     nb = pd.read_csv(os.path.join(OUT, "neighbours.csv"))
     trials = pd.read_csv(os.path.join(OUT, "all_trials.csv"))
-    timing = json.load(open(os.path.join(OUT, "timing.json"))) if os.path.exists(os.path.join(OUT, "timing.json")) else {}
-    narrative = open(os.path.join(OUT, "NARRATIVE.md")).read() if os.path.exists(os.path.join(OUT, "NARRATIVE.md")) else \
+    timing = json.loads(read_text(os.path.join(OUT, "timing.json"))) if os.path.exists(os.path.join(OUT, "timing.json")) else {}
+    narrative = read_text(os.path.join(OUT, "NARRATIVE.md")) if os.path.exists(os.path.join(OUT, "NARRATIVE.md")) else \
         "_Plain-language summary not written yet._"
 
     boundaries = [pd.Timestamp(t.split("→")[0]) for t in byw["test"]]
@@ -221,13 +227,14 @@ def main() -> None:
 
     md = f"""# Walk-Forward Backtest Report — Graph Stat-Arb Strategy (price-only)
 
-> **Backtest, not live trading.** Every number below is **out-of-sample**: each test
+> **Backtest, not live trading.** The headline is **out-of-sample**: each test
 > window was traded with parameters chosen only on the 3 years before it, and the
-> test windows are stitched together. Period **{first_d} → {last_d}**, universe =
+> test windows are stitched together. Training figures are marked IS (in-sample). Period **{first_d} → {last_d}**, universe =
 > **point-in-time S&P 500 members with Yahoo Finance prices**, long/short, costs
-> stated below. **Survivorship bias remains** (delisted members are missing), so
-> results are biased upward. The news-sentiment filter of the live bot is **not
-> backtested** (no historical headline data).
+> stated below. **Survivorship bias remains** (delisted members are missing). For a
+> long/short book its direction is unknown. **Known issues** in this original run are
+> listed in section 8 and in `AUDIT.md`. The news and AI parts of the old bot were
+> **never tested** (no historical headline data).
 
 ## 1. Headline — out-of-sample, {first_d} → {last_d}
 
@@ -248,6 +255,8 @@ Market exposure (daily-return regression on SPY): base beta **{f2(cb.get('beta')
 annualised alpha **{pct(cb.get('alpha_ann'))}** (t = {f2(cb.get('alpha_t_stat'))});
 stress beta {f2(cs.get('beta'))}, alpha {pct(cs.get('alpha_ann'))} (t = {f2(cs.get('alpha_t_stat'))}).
 t-stat of the mean daily return, base: **{f2(b.get('t_stat_mean_return'))}** (|t| < 2 ≈ not distinguishable from zero).
+Beta is close to zero on average, but neutrality is **not enforced**: daily net exposure
+ranged from **{pct(daily.net_exposure.min(), 0)}** to **{pct(daily.net_exposure.max(), 0)}** of equity.
 
 Costs paid (base): trading ${b['costs_paid']['trading']:,.0f}, short borrow ${b['costs_paid']['borrow']:,.0f}
 on $100,000 starting capital. Exit reasons (base): {reasons}.
@@ -266,15 +275,16 @@ every stock's *peer-implied* return by graph smoothing, `h = (I + αL)⁻¹x`, a
 residual `x − h`. Standardise the residual against that stock's previous
 `z_window` residuals → z-score. At the close: **buy** the most negative
 z ≤ −entry_z, **short** the most positive z ≥ +entry_z (max 5 long + 5 short,
-10% of equity each), filled at the **next open**. Exit when |z| is back inside
-`exit_z` (same z units as entry), on a stop of `stop_k` × daily σ (clamped 4–15%,
+10% of equity each), filled at the **next open**. Exit a long when z ≥ −exit_z and a
+short when z ≤ +exit_z, on a stop of `stop_k` × daily σ (clamped 4–15%,
 trailing once in profit), or after `max_hold` days. New entries only when SPY >
-its 200-day average and VIX < 30.
+its 200-day average and VIX < 30. Note that z measures only *today's* lag, so an exit
+means "today was no longer an unusual lag", not "the gap has closed".
 
 **Data.** Yahoo Finance daily prices, split- and dividend-adjusted, downloaded
 {man.get('created_utc', '?')} (yfinance {man.get('yfinance', '?')}); S&P 500 membership history from
-the public `fja05680/sp500` dataset. A stock can only enter the graph or be
-traded on days it was an index member. {man.get('n_index_members_in_span', '?')} stocks were members at
+the public `fja05680/sp500` dataset (MIT licence). A stock must be an index member when
+the graph is rebuilt and on the day of its signal. {man.get('n_index_members_in_span', '?')} stocks were members at
 some point in the span; {man.get('n_members_with_prices', '?')} have Yahoo prices; **member-day coverage
 {pctu(man.get('member_day_coverage') or float('nan'))}** — the missing rest are mostly
 delisted/acquired companies. On average {qa.get('avg_members_with_price_per_day', float('nan')):.0f} members
@@ -310,7 +320,8 @@ costs consume — it is not an achievable result.
 year (2026 = Jan–Sep). Parameters re-chosen each window; positions carry over at
 the switch instead of being force-closed.
 
-**Search space** (grid, so "neighbour" is well-defined; ranges chosen from finance logic *before* seeing results):
+**Search space** (grid, so "neighbour" is well-defined). The ranges follow finance logic, but
+earlier work on the old bot had already looked at part of this period:
 
 | Parameter | Values | Why this range |
 |---|---|---|
@@ -319,7 +330,7 @@ the switch instead of being force-closed.
 | alpha (peer pull) | {meta['space']['alpha']} | log-spaced: peers barely matter → peers dominate |
 | z_window (residual history, days) | {meta['space']['z_window']} | ~2–6 months of the stock's own residual volatility |
 | entry_z | {meta['space']['entry_z']} | < 1.5 fires constantly on noise; > 3 is too rare to trade |
-| exit_z | {meta['space']['exit_z']} | 0 = wait for full reversion; 1 = take profit early |
+| exit_z | {meta['space']['exit_z']} | 0 = wait until the stock no longer lags on the day; 1 = exit while it still lags |
 | max_hold (days) | {meta['space']['max_hold']} | short-term reversal literature: effects last ~1–4 weeks |
 | stop_k (stop in daily σ) | {meta['space']['stop_k']} | 2σ = tight (stopped on noise), 5σ = loose |
 
@@ -331,12 +342,12 @@ space** — no historical sentiment data exists.
 "coarse" trials, then TPE "fine" trials concentrated near the best so far.
 Objective = Sharpe of daily net returns over the 3 training years (base costs);
 < {meta['min_trades']} trades → score −1. MedianPruner stops a trial early if its Sharpe after training
-year 1 or 2 is below the median of earlier trials. 8 windows run in parallel on
-{meta['workers']} cores; every trial is checkpointed to `results/optuna/window_<k>.log`.
+year 1 or 2 is below the median of earlier trials. The 8 windows run in
+{meta['workers']} processes; every trial is checkpointed to `results/optuna/window_<k>.log`.
 
 **Trials run (multiple-testing count): {s['total_trials']:,}** — complete {tc.get('COMPLETE', 0):,},
 pruned {tc.get('PRUNED', 0):,}, failed {tc.get('FAIL', 0):,}. Plus {meta.get('neighbour_evaluations', 0):,}
-robustness evaluations (neighbours, below) that were **not** used to choose anything.
+robustness evaluations (the chosen sets and their neighbours, below) that were **not** used to choose anything.
 Optimisation wall-clock: {meta.get('optimisation_seconds', float('nan')) / 60:.1f} min
 (budget {meta['budget_min']:.0f} min; deadline hit: {meta.get('deadline_hit')}).
 One backtest (3 years, default params): {timing.get('total_seconds', float('nan')):.1f} s
@@ -355,7 +366,8 @@ universe in **{n_beat_ew} of {len(byw)}**.
 
 Parameters that jump around from window to window are a sign the optimiser is
 fitting noise. **DSR** = Deflated Sharpe Ratio of the chosen in-sample result
-given all trials in that window (probability the true IS Sharpe > 0 after the
+given the *completed* trials in that window. Pruned trials have no final Sharpe and are not
+counted, so the correction is slightly too mild (probability the true IS Sharpe > 0 after the
 selection effect; < 0.95 = the in-sample "best" is not statistically convincing).
 
 {chr(10).join(ptab)}
@@ -382,47 +394,52 @@ per sections 5–6, would not necessarily help out-of-sample).
 
 ## 8. Limitations — read before quoting any number
 
-1. **Survivorship bias (upward).** Only {pctu(man.get('member_day_coverage') or float('nan'))} of index member-days have prices;
+1. **Survivorship bias (direction unknown).** Only {pctu(man.get('member_day_coverage') or float('nan'))} of index member-days have prices;
    the missing members are mostly companies that were acquired, went bankrupt or
-   were delisted. Losers are under-represented, so both the strategy and the
-   equal-weight benchmark are flattered. Membership filtering removes the
-   "picked today's winners" bias but not this.
-2. **Sentiment filter not backtested.** The live bot's VADER/FinBERT headline gates,
-   LSTM forecast and ML "brain" model are all absent. This is the price-only core.
-3. **Not the live bot's exact configuration** (different correlation window, α,
-   no sector mask, different z definition) — this is a research backtest of the
-   strategy idea.
+   were delisted. The equal-weight benchmark is probably flattered. The strategy holds
+   longs *and* shorts, so missing stocks could have helped or hurt it.
+2. **News and AI parts never tested.** The old bot's headline gates, LSTM forecast and
+   "brain" model are absent. This is the price-only idea.
+3. **Known issues in this original run**, to be corrected in a separate step: a stock with
+   no linked peers still got a signal; the ticker-reuse screen used future trading volume
+   (the one look-ahead found); and 2026-09-30 is an incomplete trading day, because the
+   data was downloaded before the close.
 4. **Costs are modelled, not measured.** Flat bps per side; no market-impact curve,
    no hard-to-borrow names, no borrow recalls, no short-sale restrictions. Fills at
    the open assume the open price was obtainable.
 5. **0% risk-free rate** in Sharpe/Sortino and 0% on cash.
-6. **Daily bars:** stop-losses use the day's high/low with pessimistic ordering.
+6. **Daily bars:** stop-losses use the day's high and low. The order in which they happened
+   is unknown, so a trailing stop can be missed until the next day.
 7. **Multiple testing:** {s['total_trials']:,} trials across windows. The OOS design protects
    the headline from direct selection bias, but the *design* (search space, costs,
    windows) was chosen by a human who knows market history 2019–2026.
 8. **Adjusted prices:** dividend-adjusted, so dividends are treated as reinvested
    for longs; shorts implicitly pay them (correct direction).
+9. **Index membership is not checked every day.** The graph is rebuilt every 21 trading days, so
+   a stock that leaves the index can stay in it until the next rebuild. H&R Block (HRB) was
+   bought on 2020-09-21, the day it left the index, and sold a day later.
 
 ## 9. Reproduce
 
 ```
 python -m pip install -r requirements-backtest.txt
-python download_data.py                 # or use the committed data/ files (check SHA-256)
-python run_walkforward.py --time-single
+python download_data.py
 python run_walkforward.py --budget-min {meta['budget_min']:.0f}
 python make_report.py
 ```
+The price file is Yahoo Finance data and is not published. Yahoo revises its history, so a new
+download will give slightly different numbers. The SHA-256 above identifies the file used here.
 Seeds: numpy/random {meta['seed']}; Optuna TPE seed {meta['seed']}+window. Resuming an interrupted
 run continues the saved studies but the sampler's random state restarts, so a
 resumed run is not bit-identical to an uninterrupted one.
 Versions: Python {meta['python']}, numpy {meta['numpy']}, pandas {meta['pandas']}, Optuna {meta['optuna']}.
 
 Files: `oos_daily.csv` (equity curves + exposure), `oos_trades_base.csv` /
-`oos_trades_stress.csv` (every trade), `oos_by_window.csv`, `windows.csv`
+`oos_trades_stress.csv` (every closed trade, without prices), `oos_by_window.csv`, `windows.csv`
 (chosen params), `all_trials.csv` (every Optuna trial), `neighbours.csv`,
 `convergence.csv`, `summary.json`, `timing.json`, `optuna/` (checkpoints).
 """
-    with open(os.path.join(OUT, "REPORT.md"), "w", encoding="utf-8") as f:
+    with open(os.path.join(OUT, "REPORT.md"), "w", encoding="utf-8", newline="\n") as f:
         f.write(md)
     print(f"[REPORT] {OUT}/REPORT.md written")
 

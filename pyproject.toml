@@ -3,7 +3,6 @@
 # so line-length is not enforced. Focus ruff on real correctness signals.
 line-length = 120
 target-version = "py311"
-extend-exclude = ["chroma_db", "models", ".claude-flow"]
 
 [tool.ruff.lint]
 # E9  = syntax errors

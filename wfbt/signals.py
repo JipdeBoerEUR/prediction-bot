@@ -11,9 +11,9 @@ Plain-language pipeline (repeated every `rebuild_every` trading days):
   2. PEER-IMPLIED RETURN. For each day's return vector x, solve
          (I + alpha * L) h = x          L = D - W  (graph Laplacian)
      h is a smoothed version of x: each stock's return pulled towards its
-     peers'. alpha = how hard the peers pull. This is the SAME formula as the
-     live engine (statarb.sim_engine.solve_diffusion_residual); tests check
-     that the fast batched solve here gives identical numbers.
+     peers'. alpha = how hard the peers pull. The tests check that the
+     fast batched solve here gives the same numbers as the simple one-day
+     version in wfbt/reference.py.
 
   3. RESIDUAL r = x - h. Negative = the stock did worse than its peers implied.
 
@@ -22,7 +22,7 @@ Plain-language pipeline (repeated every `rebuild_every` trading days):
      today. So z = -2 means "today's lag is 2 of this stock's typical
      residual moves below its recent average".
 
-No look-ahead: the graph at day t only uses returns up to t-1, the z-score at
+No look-ahead in the signal: the graph at day t only uses returns up to t-1, the z-score at
 day t uses residuals up to t, and the trade happens at the open of t+1.
 Tests in tests/test_wfbt.py check this by changing future data and
 confirming past signals do not move.
@@ -39,7 +39,7 @@ import scipy.linalg as la
 
 from .data import MarketData
 
-REGULARIZATION = 1e-6     # same tiny ridge as the live solver
+REGULARIZATION = 1e-6     # tiny ridge for numerical stability
 MIN_NAMES = 10            # don't build a graph with fewer stocks than this
 MIN_HISTORY_SHARE = 0.90  # a stock needs prices on >= 90% of the lookback days
 
@@ -48,7 +48,7 @@ _CACHE_MAX = 48
 
 
 def build_weights(window: np.ndarray, threshold: float) -> np.ndarray:
-    """Correlation graph (mirrors sim_engine.build_adjacency_from_returns)."""
+    """Correlation graph (same as reference.build_adjacency_from_returns)."""
     if np.isfinite(window).all():
         corr = np.corrcoef(window, rowvar=False)          # fast path, no gaps
     else:                                                 # pairwise-complete, like pandas .corr()
@@ -69,8 +69,7 @@ def residuals_for_block(X: np.ndarray, W: np.ndarray, alpha: float) -> np.ndarra
     """Residuals x - h for every row of X (days × names) under one graph W.
 
     Days where every name has a return share one LU factorisation (fast).
-    Days with gaps are solved on the sub-graph of names that traded — exactly
-    what the live engine does (it drops NaN names before solving).
+    Days with gaps are solved on the sub-graph of names that traded.
     """
     out = np.full_like(X, np.nan)
     finite = np.isfinite(X)

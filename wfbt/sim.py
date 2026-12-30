@@ -6,15 +6,15 @@ What happens on each trading day t, in this order:
   2. OPEN  — fill entries queued yesterday at today's open price.
              Size = `weight` × yesterday's closing equity.
              Stop distance = stop_k × the stock's daily volatility over the
-             previous 20 days, clamped to 4%–15% (trade_utils.vol_scaled_stop_pct).
+             previous 20 days, clamped to 4%–15% (exits.vol_scaled_stop_pct).
   3. DAY   — check stop-loss / trailing-stop against today's LOW (longs) or
              HIGH (shorts). The stop is tested BEFORE the trailing high-water
-             mark is raised with today's high — the pessimistic assumption,
-             since we don't know which came first. A gap through the stop
+             mark is raised with today's high, since daily bars don't show
+             which came first. A gap through the stop
              fills at the (worse) open.
-  4. CLOSE — read today's z-scores. Queue an exit if the residual has reverted
-             (trade_utils.statarb_signal_exit — same rule as the live bot) or
-             the position hit its max holding period.
+  4. CLOSE — read today's z-scores. Queue an exit if today's residual is no
+             longer stretched (exits.statarb_signal_exit) or the position hit
+             its max holding period.
   5. CLOSE — if the market regime is OK (SPY above its 200-day average AND
              VIX < 30), queue new entries: most-negative z first for longs
              (z <= -entry_z), most-positive first for shorts (z >= +entry_z),
@@ -33,18 +33,14 @@ re-tunes its model once a year.
 
 from __future__ import annotations
 
-import os
-import sys
 from dataclasses import asdict, dataclass, field
 from typing import Callable, List, Optional
 
 import numpy as np
 import pandas as pd
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from trade_utils import check_position_exit, statarb_signal_exit, vol_scaled_stop_pct  # noqa: E402
-
-from .data import MarketData  # noqa: E402
+from .data import MarketData
+from .exits import check_position_exit, statarb_signal_exit, vol_scaled_stop_pct
 
 
 @dataclass(frozen=True)
@@ -208,7 +204,7 @@ def simulate(md: MarketData, segments: List[Segment], costs: Costs,
                 continue
             probe = lo[col] if p.side == 1 else h[col]
             reason, _ = check_position_exit(p.side, p.entry, float(probe), p.extreme,
-                                            p.stop_pct, p.stop_pct, None)
+                                            p.stop_pct, p.stop_pct)
             if reason in ("STOP_LOSS", "TRAILING_STOP"):
                 base = p.extreme if reason == "TRAILING_STOP" else p.entry
                 if p.side == 1:

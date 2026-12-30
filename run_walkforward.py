@@ -24,7 +24,7 @@ How the parameters are picked in each training window
     earlier trials at the same point.
 
 Parallel + checkpointed
-    8 windows run in 4 processes (one per core). Every finished trial is
+    8 windows run in 4 processes. Every finished trial is
     written immediately to results/optuna/window_<k>.log (Optuna
     JournalStorage). Re-running this script resumes where it stopped.
     A hard deadline (--budget-min) stops optimisation; whatever trials
@@ -92,7 +92,22 @@ SPACE = {
 N_STARTUP = 12          # random "coarse" trials before TPE takes over
 MIN_TRADES = 30         # fewer trades in 3 years → can't judge → score −1
 
-_MD: MarketData | None = None     # loaded once in the parent, shared with forked workers
+_MD: MarketData | None = None     # price data; every process loads its own copy
+
+
+def _init_worker(data_dir: str) -> None:
+    """Runs once in every worker process, before its first job."""
+    global _MD
+    _MD = load_market_data(data_dir)
+
+
+def make_pool(workers: int, data_dir: str):
+    """Worker pool that behaves the same on Windows and Linux.
+
+    Windows has no "fork", so a new process starts empty ("spawn") and can't see
+    data the parent already loaded. The initializer loads it again there.
+    """
+    return mp.get_context("spawn").Pool(workers, initializer=_init_worker, initargs=(data_dir,))
 
 
 def suggest(trial: optuna.Trial) -> Params:
@@ -124,8 +139,11 @@ def run_period(md: MarketData, p: Params, start: int, end: int, costs=BASE_COSTS
 
 def _storage(k: int):
     os.makedirs(OPTUNA_DIR, exist_ok=True)
-    backend = optuna.storages.journal.JournalFileBackend(os.path.join(OPTUNA_DIR, f"window_{k}.log"))
-    return optuna.storages.JournalStorage(backend)
+    path = os.path.join(OPTUNA_DIR, f"window_{k}.log")
+    # Optuna's default lock is a symbolic link, which needs extra rights on
+    # Windows. This lock is an ordinary file and works everywhere.
+    lock = optuna.storages.journal.JournalFileOpenLock(path)
+    return optuna.storages.JournalStorage(optuna.storages.journal.JournalFileBackend(path, lock_obj=lock))
 
 
 def _study(k: int) -> optuna.Study:
@@ -176,8 +194,6 @@ def optimise_window(args: tuple) -> dict:
     states = pd.Series([t.state.name for t in study.trials]).value_counts().to_dict()
     msg = f"[OPT] window {k} ({TEST_PERIODS[k][0][:4]}): {states} in {time.time() - t0:.0f}s"
     print(msg, flush=True)
-    with open(os.path.join(OUT, "progress.log"), "a") as f:
-        f.write(msg + "\n")
     return {"window": k, "states": states}
 
 
@@ -186,7 +202,7 @@ def optimise_window(args: tuple) -> dict:
 def ew_universe_equity(md: MarketData, start: int, end: int, capital: float) -> pd.Series:
     """Equal-weight buy-and-hold of the SAME point-in-time universe, rebalanced
     daily, no costs. Day t's return = average return of stocks that were index
-    members at the previous close. (Also missing delisted names → also biased up.)"""
+    members at the previous close. (Delisted names are missing here too.)"""
     r = md.rets[start:end + 1]
     mem = md.member[start - 1:end]
     rr = np.where(mem & np.isfinite(r), r, np.nan)
@@ -232,7 +248,12 @@ def _neighbour_job(args: tuple) -> dict:
             **{f"p_{kk}": vv for kk, vv in p.to_dict().items()}}
 
 
-def evaluate(md: MarketData, workers: int, meta: dict) -> None:
+def save_trades(trades: pd.DataFrame, path: str) -> None:
+    """Save the trade list without prices: Yahoo prices may not be published."""
+    trades.drop(columns=["entry_px", "exit_px"], errors="ignore").to_csv(path, index=False)
+
+
+def evaluate(md: MarketData, workers: int, meta: dict, data_dir: str) -> None:
     windows, trials_rows, segs = [], [], []
     total = {"COMPLETE": 0, "PRUNED": 0, "FAIL": 0, "RUNNING": 0}
     for k in range(len(TEST_PERIODS)):
@@ -292,7 +313,7 @@ def evaluate(md: MarketData, workers: int, meta: dict) -> None:
     daily.index.name = "date"
     daily.to_csv(os.path.join(OUT, "oos_daily.csv"))
     for name, res in oos.items():
-        res.trades.to_csv(os.path.join(OUT, f"oos_trades_{name}.csv"), index=False)
+        save_trades(res.trades, os.path.join(OUT, f"oos_trades_{name}.csv"))
 
     # Per-window OOS (sub-period) numbers from the stitched curves.
     sub = []
@@ -320,7 +341,7 @@ def evaluate(md: MarketData, workers: int, meta: dict) -> None:
         jobs.append((w["window"], "chosen", p))
         jobs += [(w["window"], lab, q) for lab, q in neighbours(p)]
     t0 = time.time()
-    with mp.get_context("fork").Pool(workers) as pool:
+    with make_pool(workers, data_dir) as pool:
         nb = pool.map(_neighbour_job, jobs, chunksize=1)
     meta["neighbour_seconds"] = time.time() - t0
     meta["neighbour_evaluations"] = len(jobs)
@@ -343,7 +364,7 @@ def evaluate(md: MarketData, workers: int, meta: dict) -> None:
         }
     summary["spy_buy_hold"] = M.perf(spy)
     summary["ew_universe"] = M.perf(ew)
-    with open(os.path.join(OUT, "summary.json"), "w") as f:
+    with open(os.path.join(OUT, "summary.json"), "w", encoding="utf-8") as f:
         json.dump(summary, f, indent=2, default=str)
     print(json.dumps({k: summary[k] for k in ("total_trials", "trial_counts")}, indent=1))
     print("OOS base:", {k: summary["oos_base"][k] for k in ("cagr", "sharpe", "max_drawdown", "n_trades")})
@@ -369,7 +390,7 @@ def main() -> None:
     t_load = time.time()
     _MD = md = load_market_data(a.data_dir)
     load_s = time.time() - t_load
-    print(f"[DATA] {len(md.tickers)} stocks × {len(md.dates)} days loaded in {load_s:.1f}s; "
+    print(f"[DATA] {len(md.tickers)} stocks x {len(md.dates)} days loaded in {load_s:.1f}s; "
           f"{md.qa['avg_members_with_price_per_day']:.0f} members with prices per day on average")
 
     meta = {"python": platform.python_version(), "numpy": np.__version__, "pandas": pd.__version__,
@@ -391,7 +412,7 @@ def main() -> None:
                   "params": p.to_dict(), "signal_seconds": t1 - t0, "sim_seconds": t2 - t1,
                   "total_seconds": t2 - t0, "n_trades": len(res.trades),
                   "note": "timing run with default params on window-0 TRAIN data; not a result"}
-        with open(os.path.join(OUT, "timing.json"), "w") as f:
+        with open(os.path.join(OUT, "timing.json"), "w", encoding="utf-8") as f:
             json.dump(timing, f, indent=2)
         print(json.dumps(timing, indent=1))
         return
@@ -400,19 +421,19 @@ def main() -> None:
         deadline = time.time() + a.budget_min * 60
         t0 = time.time()
         jobs = [(k, a.trials_per_window, deadline) for k in range(len(TEST_PERIODS))]
-        with mp.get_context("fork").Pool(a.workers) as pool:
+        with make_pool(a.workers, a.data_dir) as pool:
             pool.map(optimise_window, jobs, chunksize=1)
         opt_meta = {"optimisation_seconds": time.time() - t0, "deadline_hit": time.time() >= deadline,
                     "budget_min": a.budget_min, "trials_per_window": a.trials_per_window,
                     "workers": a.workers}
-        with open(os.path.join(OUT, "optimisation_meta.json"), "w") as f:
+        with open(os.path.join(OUT, "optimisation_meta.json"), "w", encoding="utf-8") as f:
             json.dump(opt_meta, f, indent=2)
     # --eval-only keeps the timing/budget of the run that actually optimised.
     opt_path = os.path.join(OUT, "optimisation_meta.json")
     if os.path.exists(opt_path):
-        with open(opt_path) as f:
+        with open(opt_path, encoding="utf-8") as f:
             meta.update(json.load(f))
-    evaluate(md, a.workers, meta)
+    evaluate(md, a.workers, meta, a.data_dir)
 
 
 if __name__ == "__main__":

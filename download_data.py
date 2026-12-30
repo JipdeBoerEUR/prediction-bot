@@ -30,21 +30,18 @@ Why adjusted OHLC and not just adjusted close?
 
 Honest limitations (repeat these in the report)
     * Yahoo Finance does NOT carry most delisted / acquired companies. Those
-      index members get no prices and simply can't be traded → the backtest
-      universe is still tilted towards survivors → results biased UPWARD.
+      index members get no prices and can't be traded. The universe is
+      tilted towards survivors. For a long/short book the direction of that
+      bias is unknown.
       download_log.csv shows exactly which members are missing.
     * Ticker renames: the membership file uses the ticker valid at the time
       (FB until 2022-06-08, META after). RENAMES below maps a hand-checked list
       of old tickers to the current Yahoo symbol so the history is continuous.
       Renames not in that list show up as "missing" in the log.
 
-After it finishes, push the data to the branch:
-
-    git checkout cloud-backtest
-    git add data/prices.parquet data/membership.parquet data/sp500_membership_raw.csv \
-            data/download_log.csv data/download_manifest.json
-    git commit -m "Add price + membership data"
-    git push origin cloud-backtest
+Never commit prices.parquet: it is Yahoo Finance data and .gitignore blocks it.
+A new download can differ from the one behind results/, because Yahoo revises
+its history. run_walkforward.py stops if the file doesn't match the manifest.
 """
 
 from __future__ import annotations
@@ -255,7 +252,7 @@ def main() -> None:
     wanted = sorted({c for m in members for c in yahoo_candidates(m)} | {"SPY", "^VIX"})
     got = download_symbols(wanted, a.start, a.end, raw_dir, a.chunk, a.pause)
     if "SPY" not in got:
-        sys.exit("SPY could not be downloaded — Yahoo is unreachable or rate-limiting. Re-run later.")
+        sys.exit("SPY could not be downloaded: Yahoo is unreachable or rate-limiting. Re-run later.")
 
     calendar = got["SPY"].index                     # NYSE trading days
     yf_of: Dict[str, str | None] = {}
@@ -324,20 +321,15 @@ def main() -> None:
         "price_rows": int(len(prices)),
         "price_date_range": [str(prices["date"].min().date()), str(prices["date"].max().date())],
     }
-    with open(os.path.join(a.out_dir, "download_manifest.json"), "w") as f:
+    with open(os.path.join(a.out_dir, "download_manifest.json"), "w", encoding="utf-8") as f:
         json.dump(manifest, f, indent=2, default=str)
 
     mb = os.path.getsize(prices_path) / 1e6
     print("\n=== DONE ===")
     print(f"  members in span        : {len(members)}")
     print(f"  members with prices    : {manifest['n_members_with_prices']}")
-    print(f"  member-day coverage    : {cov_all:.1%}   (the rest = mostly delisted names → survivorship bias)")
+    print(f"  member-day coverage    : {cov_all:.1%}   (the rest = mostly delisted names, so survivorship bias)")
     print(f"  prices.parquet         : {len(prices):,} rows, {mb:.1f} MB")
-    if mb > 95:
-        print("  WARNING: >95 MB — GitHub rejects files >100 MB. Re-run with a later --start.")
-    print("\nNext: git add data/prices.parquet data/membership.parquet data/sp500_membership_raw.csv "
-          "data/download_log.csv data/download_manifest.json && git commit -m 'Add data' && "
-          "git push origin cloud-backtest")
 
 
 if __name__ == "__main__":
