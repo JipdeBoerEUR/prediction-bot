@@ -2,93 +2,151 @@
 
 > **Backtest, not live trading.** The headline is **out-of-sample**: each test
 > window was traded with parameters chosen only on the 3 years before it, and the
-> test windows are stitched together. Training figures are marked IS (in-sample). Period **2019-01-02 → 2026-09-30**, universe =
+> test windows are stitched together. Training figures are marked IS (in-sample). Period **2019-01-02 → 2026-09-29**, universe =
 > **point-in-time S&P 500 members with Yahoo Finance prices**, long/short, costs
 > stated below. **Survivorship bias remains** (delisted members are missing). For a
-> long/short book its direction is unknown. **Known issues** in this original run are
-> listed in section 8 and in `AUDIT.md`. The news and AI parts of the old bot were
+> long/short book its direction is unknown. This is the **corrected** run. Section 2
+> compares it with the original; `CORRECTION.md` has the plan, written beforehand. The news and AI parts of the old bot were
 > **never tested** (no historical headline data).
 
-## 1. Headline — out-of-sample, 2019-01-02 → 2026-09-30
+## 1. Headline — out-of-sample, 2019-01-02 → 2026-09-29
 
 | Book | CAGR | Volatility | Sharpe | Sortino | Max drawdown | Calmar | Total return |
 |---|---|---|---|---|---|---|---|
-| Strategy — base costs | -1.8% | 8.9% | -0.16 | -0.22 | -31.0% | -0.06 | -13.2% |
-| Strategy — stress costs | -15.8% | 9.0% | -1.87 | -2.38 | -74.9% | -0.21 | -73.5% |
-| _Diagnostic: same trades, zero costs_ | +5.9% | 8.9% | 0.69 | 1.00 | -23.4% | 0.25 | +56.1% |
-| Benchmark: equal-weight S&P 500 members (same universe) | +14.3% | 20.2% | 0.76 | 1.08 | -40.0% | 0.36 | +181.7% |
-| Benchmark: SPY buy & hold | +17.4% | 19.2% | 0.93 | 1.32 | -33.7% | 0.51 | +244.1% |
+| Strategy — base costs | -4.8% | 8.8% | -0.51 | -0.71 | -43.9% | -0.11 | -31.6% |
+| Strategy — stress costs | -18.2% | 8.9% | -2.22 | -2.82 | -79.7% | -0.23 | -78.9% |
+| _Diagnostic: same trades, zero costs_ | +2.7% | 8.8% | 0.34 | 0.49 | -25.5% | 0.10 | +22.4% |
+| Benchmark: equal-weight S&P 500 members (same universe) | +14.4% | 20.2% | 0.77 | 1.09 | -40.0% | 0.36 | +182.0% |
+| Benchmark: SPY buy & hold | +17.3% | 19.2% | 0.93 | 1.31 | -33.7% | 0.51 | +242.3% |
 
 | Book | Trades | Win rate (net) | Avg holding (days) | Turnover (one-way/yr) | Avg gross exposure | Avg net exposure | Profit factor |
 |---|---|---|---|---|---|---|---|
-| Strategy — base costs | 5,777 (2,884 L / 2,893 S) | 55% | 1.7 | 75.6× | 49% | -0% | 0.98 |
-| Strategy — stress costs | 5,777 (2,884 L / 2,893 S) | 50% | 1.7 | 73.2× | 50% | -0% | 0.79 |
+| Strategy — base costs | 5,708 (2,855 L / 2,853 S) | 54% | 1.7 | 74.1× | 50% | -1% | 0.94 |
+| Strategy — stress costs | 5,708 (2,855 L / 2,853 S) | 50% | 1.7 | 73.0× | 51% | -1% | 0.77 |
 
 Market exposure (daily-return regression on SPY): base beta **0.01**,
-annualised alpha **-1.6%** (t = -0.49);
-stress beta 0.01, alpha -16.9% (t = -5.23).
-t-stat of the mean daily return, base: **-0.45** (|t| < 2 ≈ not distinguishable from zero).
+annualised alpha **-4.6%** (t = -1.46);
+stress beta 0.01, alpha -19.9% (t = -6.20).
+t-stat of the mean daily return, base: **-1.42** (|t| < 2 ≈ not distinguishable from zero).
 Beta is close to zero on average, but neutrality is **not enforced**: daily net exposure
-ranged from **-51%** to **+40%** of equity.
+ranged from **-50%** to **+50%** of equity.
 
-Costs paid (base): trading $56,901, short borrow $940
-on $100,000 starting capital. Exit reasons (base): RESIDUAL_REVERTED 5,596, TRAILING_STOP 147, STOP_LOSS 34.
+Costs paid (base): trading $52,963, short borrow $916
+on $100,000 starting capital. Exit reasons (base): RESIDUAL_REVERTED 5,444, TRAILING_STOP 205, STOP_LOSS 48, MAX_HOLD 11.
 
 ![Equity and drawdown](equity_drawdown.png)
 
-## 2. Plain-language summary
+## 2. Original and corrected
 
-**Bottom line: there are signs of a small edge before costs, but the evidence is
-weak, and costs more than remove it.** In this out-of-sample backtest over
-2019-01 → 2026-09, with parameters re-chosen each year on the previous 3 years
-only, the strategy returned **−1.8% a year (Sharpe −0.16)** at base costs and
-**−15.8% a year** at stress costs. Holding the same stocks equal-weighted earned
-+14.3% a year; SPY earned +17.4%. This is a negative result, reported as it came
-out.
+The original run had three errors: a stock without linked peers still got a signal, the
+filter for reused tickers used future trading volume, and the last day was incomplete.
+`CORRECTION.md` describes the fixes and was published before the corrected run. The original
+files are in `results/original/`. The original period ends on 2026-09-30, the corrected one on
+2026-09-29.
+
+| Book | Original: CAGR | Sharpe | Max drawdown | Corrected: CAGR | Sharpe | Max drawdown |
+|---|---|---|---|---|---|---|
+| Strategy, base costs | -1.8% | -0.16 | -31.0% | -4.8% | -0.51 | -43.9% |
+| Strategy, stress costs | -15.8% | -1.87 | -74.9% | -18.2% | -2.22 | -79.7% |
+| Same signals, zero costs (diagnostic) | +5.9% | 0.69 | -23.4% | +2.7% | 0.34 | -25.5% |
+| Equal-weight universe | +14.3% | 0.76 | -40.0% | +14.4% | 0.77 | -40.0% |
+| SPY buy and hold | +17.4% | 0.93 | -33.7% | +17.3% | 0.93 | -33.7% |
+| Trades (base costs) | 5,777 | | | 5,708 | | |
+
+**A different number is not new evidence.** This data was examined repeatedly, and part of the
+effect of the correction was known beforehand.
+
+Return per test year:
+
+| Test year | Base: original | corrected | Stress: original | corrected | Zero costs: original | corrected | Trades: original | corrected |
+|---|---|---|---|---|---|---|---|---|
+| 2019 | -12.3% | -8.1% | -25.1% | -22.4% | -5.2% | +0.0% | 766 | 829 |
+| 2020 | +16.0% | +17.1% | +2.6% | +2.6% | +23.2% | +25.0% | 597 | 645 |
+| 2021 | -8.3% | -11.9% | -23.5% | -25.9% | +0.3% | -4.1% | 880 | 839 |
+| 2022 | -1.1% | -2.6% | -5.3% | -6.8% | +1.1% | -0.4% | 210 | 210 |
+| 2023 | +4.1% | +2.1% | -12.0% | -13.5% | +13.1% | +10.8% | 819 | 806 |
+| 2024 | +20.5% | -0.4% | -2.0% | -19.4% | +33.5% | +10.6% | 1012 | 1034 |
+| 2025 | -9.6% | -12.2% | -24.5% | -24.6% | -1.1% | -5.4% | 885 | 735 |
+| 2026 | -17.1% | -16.9% | -26.9% | -26.8% | -11.7% | -11.5% | 608 | 610 |
+
+Chosen parameters:
+
+| Test year | Run | Train Sharpe | lookback | threshold | alpha | z_window | entry_z | exit_z | max_hold | stop_k |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 2019 | original | -0.33 | 126 | 0.6 | 2.0 | 120 | 2.0 | 0.0 | 15 | 3.5 |
+| 2019 | corrected | -0.07 | 504 | 0.4 | 0.25 | 40 | 1.5 | 0.0 | 20 | 3.0 |
+| 2020 | original | 0.20 | 504 | 0.4 | 2.0 | 40 | 2.0 | 0.0 | 15 | 5.0 |
+| 2020 | corrected | -0.28 | 504 | 0.5 | 1.0 | 60 | 1.75 | 0.25 | 20 | 4.0 |
+| 2021 | original | 0.64 | 252 | 0.5 | 2.0 | 40 | 1.75 | 0.0 | 10 | 4.0 |
+| 2021 | corrected | 0.22 | 126 | 0.3 | 0.5 | 120 | 1.5 | 0.0 | 10 | 5.0 |
+| 2022 | original | 0.29 | 252 | 0.5 | 1.0 | 60 | 2.0 | 0.25 | 15 | 4.5 |
+| 2022 | corrected | 0.40 | 504 | 0.55 | 0.5 | 40 | 1.75 | 0.0 | 10 | 2.5 |
+| 2023 | original | 0.41 | 126 | 0.45 | 0.5 | 120 | 1.75 | 0.0 | 20 | 4.5 |
+| 2023 | corrected | 0.55 | 126 | 0.5 | 1.0 | 120 | 1.5 | 0.0 | 15 | 4.0 |
+| 2024 | original | 0.24 | 252 | 0.4 | 0.25 | 40 | 1.75 | 0.25 | 20 | 5.0 |
+| 2024 | corrected | 0.02 | 252 | 0.35 | 1.0 | 120 | 2.0 | 0.5 | 10 | 3.5 |
+| 2025 | original | 0.50 | 252 | 0.4 | 0.25 | 40 | 2.25 | 0.75 | 10 | 4.0 |
+| 2025 | corrected | 0.71 | 252 | 0.5 | 2.0 | 120 | 1.75 | 0.0 | 5 | 3.5 |
+| 2026 | original | 0.75 | 252 | 0.3 | 0.5 | 40 | 1.5 | 0.0 | 10 | 5.0 |
+| 2026 | corrected | 1.02 | 252 | 0.3 | 2.0 | 40 | 1.5 | 0.0 | 5 | 5.0 |
+
+## 3. Plain-language summary
+
+**Bottom line: in this backtest, any edge before costs is too weak to tell apart
+from zero, and after costs the strategy loses money.** Over 2019-01 → 2026-09,
+with parameters re-chosen each year on the previous 3 years only, it returned
+**−4.8% a year (Sharpe −0.51)** at base costs and **−18.2% a year** at stress
+costs. Holding the same stocks equal-weighted earned +14.4% a year; SPY earned
++17.3%. This is a negative result, reported as it came out.
 
 **What the backtest shows**
 
-- **A weak sign of an edge before costs.** The same trades at zero costs give
-  +5.9% a year, Sharpe 0.69, against −1.8% a year after base costs. The average
-  trade earns +8.5 bps before costs, but part of that is the general rise of the
-  market while the trade was open. This data was examined repeatedly, so a
-  t-statistic near 2 is weak evidence.
-- **Costs more than remove it.** The strategy holds a position for 1.7 days on
-  average and turns the book over about 76× a year. A round trip costs 10 bps at
-  base, more than the 8.5 bps average gross gain. Base costs totalled about $58k
-  on $100k of starting capital.
+- **No reliable edge before costs.** The same trades at zero costs give +2.7% a
+  year, Sharpe 0.34, against −4.8% a year after base costs. The t-statistic of
+  the zero-cost daily returns is 0.95, so this could easily be chance. The data was
+  also examined repeatedly, which makes the evidence weaker still.
+- **The longs gained and the shorts lost, before costs.** The average trade earned
+  +4.4 bps: +15.3 bps for longs and −6.5 bps for shorts. Stocks rose over this
+  period, which helps longs and hurts shorts, so the gain on longs is not proof of
+  catching up.
+- **Costs are larger than the average gain.** The strategy holds a position for 1.7
+  days on average and turns the book over about 74× a year. A round trip costs
+  10 bps at base, more than twice the average gross gain. Base costs totalled about
+  $54k on $100k of starting capital.
 - **Beta is close to zero, but neutrality is not enforced.** Beta to SPY is 0.01
-  over the whole period. Net exposure on single days ranged from −51% to +40% of
-  equity. The strategy had no positions at all on 18.5% of days.
-- **The result changes from year to year.** Only 3 of 8 test windows were
-  positive (2020, 2023, 2024). 2025 returned −9.6% and 2026 to September −17.1%,
-  and both were negative before costs too (−1.1% and −11.7%). The drawdown
-  reached −31% in mid-2026.
+  over the whole period. Net exposure on single days ranged from −50% to +50% of
+  equity. The strategy had no positions at all on 18.3% of days.
+- **Only 2 of 8 test windows were positive** (2020 and 2023). 2025 returned −12.2%
+  and 2026 to September −16.9%, and both were negative before costs too (−5.4% and
+  −11.5%). The drawdown reached −44% in July 2026.
 
 **How far to trust the parameters**
 
-- **Neighbouring parameters give the same sign.** In every test window, all
-  one-step neighbours had the same sign as the chosen set. This is weaker than it
-  sounds: the holding limit was never reached out of sample, so most neighbours
-  that only change `max_hold` are the same run again.
+- **The chosen parameters are not stable.** The correction changed the chosen
+  parameters in all 8 windows, and the 2024 result went from +20.5% to −0.4%
+  (section 2). A result that depends this much on small changes is fragile.
+- **Neighbouring parameters mostly agree.** In 7 of 8 test windows, all one-step
+  neighbours had the same sign as the chosen set: negative in five, positive in
+  two. In 2024 the chosen Sharpe was about zero and the neighbours ranged from
+  −0.46 to +0.42.
 - **The in-sample results were not convincing.** The chosen parameters averaged
-  Sharpe 0.34 in training. The Deflated Sharpe Ratio was at most 0.44, far from
-  0.95. It counts completed trials only, so it is slightly too mild. In the first
-  window even the best training result was negative.
+  Sharpe 0.32 in training, and were negative in the first two windows. The Deflated
+  Sharpe Ratio was at most 0.43, far from 0.95. It counts completed trials only, so
+  it is slightly too mild.
 - **The search had not converged in-sample.** In 6 of 8 windows the best training
   score still improved after trial 16. More trials were not run.
 
 **What could bias this.** About 14% of index member-days have no price data,
 mostly companies that were delisted or acquired. For a long/short book the
 direction of that bias is unknown. Signals use past data only and trades fill at
-the next open, which the tests check. The original run did have one small case of
-look-ahead, in the filter for reused tickers (see `AUDIT.md`).
+the next open, which the tests check.
 
 
-## 3. Method
+## 4. Method
 
 **Strategy.** Every 21 trading days, link S&P 500 members whose daily returns
-were correlated ≥ `threshold` over the last `lookback` days. Each day, compute
+were correlated ≥ `threshold` over the last `lookback` days. A stock without links has no
+peers and gets no signal. Each day, compute
 every stock's *peer-implied* return by graph smoothing, `h = (I + αL)⁻¹x`, and the
 residual `x − h`. Standardise the residual against that stock's previous
 `z_window` residuals → z-score. At the close: **buy** the most negative
@@ -111,8 +169,9 @@ with prices per day.
 *Data cleaning (every step listed):* (1) **ticker-reuse screen** — Yahoo files
 prices under today's owner of a ticker, so some old index tickers show a
 different company (e.g. "EP" = El Paso Corp until 2012, a tiny firm today).
-Stocks with median dollar volume < $5M on their index-member days are never
-traded: BBT ($2.3M), EP ($0.0M), PARA ($0.1M), SUN ($1.5M).
+A stock is left out on every day that its median dollar volume so far, on index-member
+days up to and including that day, is below $5M. Days left out:
+AIV (3), AMCR (3), BBT (1,996), BKR (1), EP (100), FOXA (1), PARA (870), SUN (9).
 (2) **DHR** prices before the 2016 Fortive spin-off are blanked (Yahoo's adjusted
 history is mis-scaled, creating a fake +61% day). (3) Every remaining
 |daily return| > 50% on a member day (5) was checked:
@@ -163,33 +222,31 @@ Objective = Sharpe of daily net returns over the 3 training years (base costs);
 year 1 or 2 is below the median of earlier trials. The 8 windows run in
 4 processes; every trial is checkpointed to `results/optuna/window_<k>.log`.
 
-**Trials run (multiple-testing count): 256** — complete 182,
-pruned 74, failed 0. Plus 108
+**Trials run (multiple-testing count): 256** — complete 184,
+pruned 72, failed 0. Plus 103
 robustness evaluations (the chosen sets and their neighbours, below) that were **not** used to choose anything.
-Optimisation wall-clock: 3.4 min
+Optimisation wall-clock: 1.8 min
 (budget 90 min; deadline hit: False).
-One backtest (3 years, default params): 2.8 s
-(signals 2.5 s + simulation 0.3 s).
 
-## 4. Results by sub-period (each test window, out-of-sample)
+## 5. Results by sub-period (each test window, out-of-sample)
 
 | Test window | Strategy base | Strategy stress | Zero-cost diagnostic | EW members | SPY | Strat. Sharpe (OOS) | Train Sharpe (IS) | Strat. MaxDD | Trades |
 |---|---|---|---|---|---|---|---|---|---|
-| 2019-01-02→2019-12-31 | -12.3% | -25.1% | -5.2% | +31.0% | +31.1% | -1.69 | -0.33 | -16.5% | 766 |
-| 2020-01-02→2020-12-31 | +16.0% | +2.6% | +23.2% | +14.3% | +18.3% | 1.67 | 0.20 | -5.2% | 597 |
-| 2021-01-04→2021-12-31 | -8.3% | -23.5% | +0.3% | +30.1% | +28.7% | -0.85 | 0.64 | -14.4% | 880 |
-| 2022-01-03→2022-12-30 | -1.1% | -5.3% | +1.1% | -10.8% | -18.2% | -0.21 | 0.29 | -3.5% | 210 |
-| 2023-01-03→2023-12-29 | +4.1% | -12.0% | +13.1% | +15.9% | +26.2% | 0.46 | 0.41 | -7.4% | 819 |
-| 2024-01-02→2024-12-31 | +20.5% | -2.0% | +33.5% | +13.4% | +24.9% | 2.18 | 0.24 | -4.3% | 1012 |
-| 2025-01-02→2025-12-31 | -9.6% | -24.5% | -1.1% | +12.1% | +17.7% | -1.15 | 0.50 | -10.3% | 885 |
-| 2026-01-02→2026-09-30 | -17.1% | -26.9% | -11.7% | +10.1% | +13.5% | -1.96 | 0.75 | -25.6% | 608 |
+| 2019-01-02→2019-12-31 | -8.1% | -22.4% | +0.0% | +30.9% | +31.1% | -1.22 | -0.07 | -12.9% | 829 |
+| 2020-01-02→2020-12-31 | +17.1% | +2.6% | +25.0% | +14.3% | +18.3% | 1.69 | -0.28 | -3.7% | 645 |
+| 2021-01-04→2021-12-31 | -11.9% | -25.9% | -4.1% | +30.1% | +28.7% | -1.28 | 0.22 | -19.6% | 839 |
+| 2022-01-03→2022-12-30 | -2.6% | -6.8% | -0.4% | -10.8% | -18.2% | -0.56 | 0.40 | -5.0% | 210 |
+| 2023-01-03→2023-12-29 | +2.1% | -13.5% | +10.8% | +15.9% | +26.2% | 0.27 | 0.55 | -8.3% | 806 |
+| 2024-01-02→2024-12-31 | -0.4% | -19.4% | +10.6% | +13.4% | +24.9% | -0.00 | 0.02 | -5.7% | 1034 |
+| 2025-01-02→2025-12-31 | -12.2% | -24.6% | -5.4% | +12.1% | +17.7% | -1.39 | 0.71 | -13.0% | 735 |
+| 2026-01-02→2026-09-29 | -16.9% | -26.8% | -11.5% | +10.2% | +12.9% | -1.97 | 1.02 | -25.7% | 610 |
 
-Strategy positive in **3 of 8** test windows; beat the equal-weight
-universe in **3 of 8**.
+Strategy positive in **2 of 8** test windows; beat the equal-weight
+universe in **2 of 8**.
 
 ![Per-window returns](oos_by_window.png)
 
-## 5. Chosen parameters per window (stability check)
+## 6. Chosen parameters per window (stability check)
 
 Parameters that jump around from window to window are a sign the optimiser is
 fitting noise. **DSR** = Deflated Sharpe Ratio of the chosen in-sample result
@@ -199,54 +256,54 @@ selection effect; < 0.95 = the in-sample "best" is not statistically convincing)
 
 | Test window | Train Sharpe (IS) | Trades (IS) | DSR | lookback | threshold | alpha | z_window | entry_z | exit_z | max_hold | stop_k |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 2019-01-02→2019-12-31 | -0.33 | 2330 | 0.03 | 126 | 0.6 | 2.0 | 120 | 2.0 | 0.0 | 15 | 3.5 |
-| 2020-01-02→2020-12-31 | 0.20 | 2415 | 0.11 | 504 | 0.4 | 2.0 | 40 | 2.0 | 0.0 | 15 | 5.0 |
-| 2021-01-04→2021-12-31 | 0.64 | 2188 | 0.44 | 252 | 0.5 | 2.0 | 40 | 1.75 | 0.0 | 10 | 4.0 |
-| 2022-01-03→2022-12-30 | 0.29 | 2411 | 0.14 | 252 | 0.5 | 1.0 | 60 | 2.0 | 0.25 | 15 | 4.5 |
-| 2023-01-03→2023-12-29 | 0.41 | 1598 | 0.37 | 126 | 0.45 | 0.5 | 120 | 1.75 | 0.0 | 20 | 4.5 |
-| 2024-01-02→2024-12-31 | 0.24 | 2107 | 0.12 | 252 | 0.4 | 0.25 | 40 | 1.75 | 0.25 | 20 | 5.0 |
-| 2025-01-02→2025-12-31 | 0.50 | 2343 | 0.39 | 252 | 0.4 | 0.25 | 40 | 2.25 | 0.75 | 10 | 4.0 |
-| 2026-01-02→2026-09-30 | 0.75 | 2508 | 0.22 | 252 | 0.3 | 0.5 | 40 | 1.5 | 0.0 | 10 | 5.0 |
+| 2019-01-02→2019-12-31 | -0.07 | 2436 | 0.03 | 504 | 0.4 | 0.25 | 40 | 1.5 | 0.0 | 20 | 3.0 |
+| 2020-01-02→2020-12-31 | -0.28 | 2656 | 0.04 | 504 | 0.5 | 1.0 | 60 | 1.75 | 0.25 | 20 | 4.0 |
+| 2021-01-04→2021-12-31 | 0.22 | 2099 | 0.33 | 126 | 0.3 | 0.5 | 120 | 1.5 | 0.0 | 10 | 5.0 |
+| 2022-01-03→2022-12-30 | 0.40 | 2428 | 0.17 | 504 | 0.55 | 0.5 | 40 | 1.75 | 0.0 | 10 | 2.5 |
+| 2023-01-03→2023-12-29 | 0.55 | 1646 | 0.37 | 126 | 0.5 | 1.0 | 120 | 1.5 | 0.0 | 15 | 4.0 |
+| 2024-01-02→2024-12-31 | 0.02 | 2155 | 0.09 | 252 | 0.35 | 1.0 | 120 | 2.0 | 0.5 | 10 | 3.5 |
+| 2025-01-02→2025-12-31 | 0.71 | 1922 | 0.43 | 252 | 0.5 | 2.0 | 120 | 1.75 | 0.0 | 5 | 3.5 |
+| 2026-01-02→2026-09-29 | 1.02 | 2515 | 0.35 | 252 | 0.3 | 2.0 | 40 | 1.5 | 0.0 | 5 | 5.0 |
 
-## 6. Robustness — neighbouring parameters
+## 7. Robustness — neighbouring parameters
 
 For each window, every parameter was moved one grid step up/down (one at a time)
 and re-traded on the same test window. A real edge should survive small changes;
 a lone spike surrounded by bad neighbours is overfitting. (These runs start each
-test window with no positions, so "chosen" can differ slightly from section 4,
+test window with no positions, so "chosen" can differ slightly from section 5,
 where positions carry over between windows.)
 
 | Test year | Chosen OOS Sharpe | Neighbours | Median neighbour OOS Sharpe | Neighbours with OOS Sharpe > 0 | Median neighbour IS Sharpe |
 |---|---|---|---|---|---|
-| 2019 | -1.69 | 11 | -1.21 | 0% | -0.64 |
-| 2020 | 1.58 | 11 | 1.58 | 100% | 0.01 |
-| 2021 | -0.92 | 13 | -1.04 | 0% | 0.50 |
-| 2022 | -0.69 | 16 | -0.87 | 0% | 0.12 |
-| 2023 | 0.46 | 12 | 0.55 | 100% | 0.23 |
-| 2024 | 2.22 | 12 | 1.46 | 100% | 0.07 |
-| 2025 | -1.06 | 14 | -1.05 | 0% | 0.29 |
-| 2026 | -1.95 | 11 | -1.95 | 0% | 0.75 |
+| 2019 | -1.22 | 10 | -1.30 | 0% | -0.22 |
+| 2020 | 1.49 | 14 | 1.53 | 100% | -0.57 |
+| 2021 | -0.91 | 10 | -0.77 | 0% | 0.16 |
+| 2022 | -1.02 | 13 | -1.02 | 0% | 0.21 |
+| 2023 | 0.27 | 12 | 0.48 | 100% | 0.37 |
+| 2024 | 0.00 | 15 | -0.02 | 40% | -0.03 |
+| 2025 | -1.34 | 12 | -1.36 | 0% | 0.53 |
+| 2026 | -1.92 | 9 | -1.89 | 0% | 0.85 |
 
 ![Neighbour robustness](neighbours.png)
 
-## 7. Convergence
+## 8. Convergence
 
 | Test year | Trials | Pruned | Best IS Sharpe after half the trials | Best IS Sharpe final | Last improvement at trial # |
 |---|---|---|---|---|---|
-| 2019 | 32 | 16 | -0.33 | -0.33 | 4 |
-| 2020 | 32 | 5 | -0.06 | 0.20 | 28 |
-| 2021 | 32 | 11 | 0.50 | 0.64 | 24 |
-| 2022 | 32 | 7 | 0.07 | 0.29 | 20 |
-| 2023 | 32 | 8 | 0.29 | 0.41 | 31 |
-| 2024 | 32 | 5 | 0.06 | 0.24 | 17 |
-| 2025 | 32 | 17 | 0.50 | 0.50 | 1 |
-| 2026 | 32 | 5 | 0.68 | 0.75 | 22 |
+| 2019 | 32 | 12 | -0.22 | -0.07 | 27 |
+| 2020 | 32 | 8 | -0.33 | -0.28 | 17 |
+| 2021 | 32 | 17 | 0.18 | 0.22 | 16 |
+| 2022 | 32 | 4 | 0.13 | 0.40 | 29 |
+| 2023 | 32 | 9 | 0.55 | 0.55 | 12 |
+| 2024 | 32 | 6 | -0.10 | 0.02 | 31 |
+| 2025 | 32 | 13 | 0.62 | 0.71 | 28 |
+| 2026 | 32 | 3 | 0.62 | 1.02 | 24 |
 
 If the best in-sample score was still improving near the last trial, the search
 had **not converged** — more trials might find a better *in-sample* score (which,
-per sections 5–6, would not necessarily help out-of-sample).
+per sections 6–7, would not necessarily help out-of-sample).
 
-## 8. Limitations — read before quoting any number
+## 9. Limitations — read before quoting any number
 
 1. **Survivorship bias (direction unknown).** Only 86.4% of index member-days have prices;
    the missing members are mostly companies that were acquired, went bankrupt or
@@ -254,10 +311,8 @@ per sections 5–6, would not necessarily help out-of-sample).
    longs *and* shorts, so missing stocks could have helped or hurt it.
 2. **News and AI parts never tested.** The old bot's headline gates, LSTM forecast and
    "brain" model are absent. This is the price-only idea.
-3. **Known issues in this original run**, to be corrected in a separate step: a stock with
-   no linked peers still got a signal; the ticker-reuse screen used future trading volume
-   (the one look-ahead found); and 2026-09-30 is an incomplete trading day, because the
-   data was downloaded before the close.
+3. **Reused data.** The years up to 2026 were examined repeatedly, before and during the
+   correction. This is not a fresh test, and a t-statistic above 2 would not change that.
 4. **Costs are modelled, not measured.** Flat bps per side; no market-impact curve,
    no hard-to-borrow names, no borrow recalls, no short-sale restrictions. Fills at
    the open assume the open price was obtainable.
@@ -270,10 +325,10 @@ per sections 5–6, would not necessarily help out-of-sample).
 8. **Adjusted prices:** dividend-adjusted, so dividends are treated as reinvested
    for longs; shorts implicitly pay them (correct direction).
 9. **Index membership is not checked every day.** The graph is rebuilt every 21 trading days, so
-   a stock that leaves the index can stay in it until the next rebuild. H&R Block (HRB) was
-   bought on 2020-09-21, the day it left the index, and sold a day later.
+   a stock that leaves the index can stay in it until the next rebuild. Robert Half (RHI) was
+   bought on 2024-06-24, the day it left the index, and sold a day later.
 
-## 9. Reproduce
+## 10. Reproduce
 
 ```
 python -m pip install -r requirements-backtest.txt
@@ -291,4 +346,5 @@ Versions: Python 3.11.15, numpy 2.4.3, pandas 3.0.1, Optuna 5.0.0.
 Files: `oos_daily.csv` (equity curves + exposure), `oos_trades_base.csv` /
 `oos_trades_stress.csv` (every closed trade, without prices), `oos_by_window.csv`, `windows.csv`
 (chosen params), `all_trials.csv` (every Optuna trial), `neighbours.csv`,
-`convergence.csv`, `summary.json`, `timing.json`, `optuna/` (checkpoints).
+`convergence.csv`, `summary.json`, `optuna/` (checkpoints), `original/` (the run before the
+correction).

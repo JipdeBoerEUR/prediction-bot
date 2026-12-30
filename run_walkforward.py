@@ -75,7 +75,9 @@ OPTUNA_DIR = os.path.join(OUT, "optuna")
 
 # ── Walk-forward windows ─────────────────────────────────────────────────────
 TRAIN_YEARS = 3
-TEST_PERIODS = [(f"{y}-01-01", f"{y}-12-31") for y in range(2019, 2026)] + [("2026-01-01", "2026-09-30")]
+# The last test day is 2026-09-29: the prices were downloaded on 2026-09-30 before
+# the US market closed, so that day is incomplete.
+TEST_PERIODS = [(f"{y}-01-01", f"{y}-12-31") for y in range(2019, 2026)] + [("2026-01-01", "2026-09-29")]
 
 # ── Search space (every value is on a grid so "neighbours" are well defined) ─
 # Finance logic for each range is written up in REPORT.md "Search space".
@@ -272,9 +274,8 @@ def evaluate(md: MarketData, workers: int, meta: dict, data_dir: str) -> None:
                "n_complete": sum(t.state == optuna.trial.TrialState.COMPLETE for t in study.trials),
                "n_pruned": sum(t.state == optuna.trial.TrialState.PRUNED for t in study.trials)}
         if p is None:
-            row["status"] = "NO COMPLETED TRIALS — window skipped"
-            windows.append(row)
-            continue
+            raise SystemExit(f"Test year {TEST_PERIODS[k][0][:4]} has no completed trial. "
+                             "Stopping: a skipped year would make the result wrong.")
         # Re-run the chosen params on train to get the IS return distribution (for DSR).
         tr = run_period(md, p, b["train_start"], b["train_end"])
         r_tr = M.daily_returns(tr.equity)
@@ -292,8 +293,6 @@ def evaluate(md: MarketData, workers: int, meta: dict, data_dir: str) -> None:
 
     os.makedirs(OUT, exist_ok=True)
     pd.DataFrame(trials_rows).to_csv(os.path.join(OUT, "all_trials.csv"), index=False)
-    if not segs:
-        raise SystemExit("No window has a completed trial — nothing to evaluate.")
 
     # ── Stitched out-of-sample run, two cost levels ─────────────────────────
     t0 = time.time()

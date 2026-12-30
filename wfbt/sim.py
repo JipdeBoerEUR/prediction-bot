@@ -119,6 +119,12 @@ def simulate(md: MarketData, segments: List[Segment], costs: Costs,
              capital: float = 100_000.0,
              checkpoint: Optional[Callable[[int, pd.Series], None]] = None,
              checkpoint_every: int = 252) -> SimResult:
+    # A gap between segments would mean trading days without parameters, and the
+    # z-score lookup below would then read a wrong (later) day.
+    for prev, nxt in zip(segments[:-1], segments[1:], strict=True):
+        if nxt.start != prev.end + 1:
+            raise ValueError("Test periods must follow each other without a gap.")
+
     first, last = segments[0].start, segments[-1].end
     n = last - first + 1
     tick = md.tickers

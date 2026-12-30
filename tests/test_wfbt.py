@@ -6,9 +6,10 @@ numbers — every reported result comes from real downloaded prices.
 """
 import numpy as np
 import pandas as pd
+import pytest
 
 from wfbt import signals
-from wfbt.data import MarketData
+from wfbt.data import MarketData, reused_ticker_days
 from wfbt.reference import build_adjacency_from_returns, solve_diffusion_residual
 from wfbt.sim import Costs, Params, Segment, simulate
 
@@ -86,6 +87,57 @@ def test_non_members_excluded_from_graph():
     assert np.isnan(z[:, 0]).all()
 
 
+def test_stock_without_peers_gets_no_signal():
+    md = _toy_md()
+    rng = np.random.default_rng(1)
+    md.rets = md.rets.copy()
+    md.rets[:, 0] = rng.normal(0, 0.01, len(md.rets))        # stock 0 moves on its own
+    W = signals.build_weights(md.rets[174:300], 0.3)
+    assert W[0].sum() == 0 and (W[1:].sum(axis=1) > 0).all()
+    signals._CACHE.clear()
+    z = signals.zscore_panel(md, 126, 0.3, 0.5, 40, 300, 320)
+    assert np.isnan(z[:, 0]).all()
+    assert np.isfinite(z[:, 1:]).all()                       # the others are unaffected
+
+
+def test_stock_whose_only_peer_did_not_trade_gets_no_signal_that_day():
+    N = 12
+    W = np.zeros((N, N))
+    W[0, 1] = W[1, 0] = 0.8                                  # 0 and 1 only have each other
+    W[2:, 2:] = 0.5
+    np.fill_diagonal(W, 0.0)
+    X = np.full((2, N), 0.01)
+    X[:, 0] = 0.03
+    X[1, 1] = np.nan                                         # day 1: stock 1 has no return
+    R = signals.residuals_for_block(X, W, alpha=0.5)
+    assert np.isfinite(R[0]).all()
+    assert np.isnan(R[1, 0]) and np.isnan(R[1, 1]) and np.isfinite(R[1, 2:]).all()
+
+
+# ── reused-ticker filter ─────────────────────────────────────────────────────
+
+def test_reused_ticker_filter_uses_past_data_only():
+    days = pd.bdate_range("2020-01-01", periods=6)
+    # OK trades enough; TINY never does; LATER starts small and grows.
+    volume = pd.DataFrame({"OK": 50e6, "TINY": 1e6, "LATER": [1e6, 1e6, 9e6, 9e6, 9e6, 9e6]}, index=days)
+    member = pd.DataFrame(True, index=days, columns=volume.columns)
+    out = reused_ticker_days(volume, member)
+    assert not out["OK"].any() and out["TINY"].all()
+    # Medians so far: 1, 1, 1, 5, 9, 9 million. Filtered while below 5.
+    assert out["LATER"].tolist() == [True, True, True, False, False, False]
+    # Changing the future must not change the past.
+    changed = volume.copy()
+    changed.iloc[3:] = 1.0
+    pd.testing.assert_frame_equal(reused_ticker_days(changed, member).iloc[:3], out.iloc[:3])
+
+
+def test_reused_ticker_filter_ignores_days_outside_the_index():
+    days = pd.bdate_range("2020-01-01", periods=4)
+    volume = pd.DataFrame({"A": [1e6, 1e6, 50e6, 50e6]}, index=days)
+    member = pd.DataFrame({"A": [False, False, True, True]}, index=days)
+    assert not reused_ticker_days(volume, member)["A"].any()
+
+
 # ── simulator ────────────────────────────────────────────────────────────────
 
 def _one_signal_md():
@@ -144,3 +196,10 @@ def test_short_pays_borrow():
                    Costs(0, 0, borrow_bps=252.0), capital=100_000)
     # 10k short × 252bps/yr ÷ 252 days = 1.00 $/day for days 251..260 → ~$10
     assert 9.5 < res.costs["borrow"] < 10.5
+
+
+def test_gap_between_test_periods_stops_the_run():
+    md, z = _one_signal_md()
+    segments = [Segment(240, 250, Params(), z[:11]), Segment(255, 299, Params(), z[15:])]
+    with pytest.raises(ValueError, match="without a gap"):
+        simulate(md, segments, Costs())

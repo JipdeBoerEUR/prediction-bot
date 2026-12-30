@@ -70,6 +70,10 @@ def residuals_for_block(X: np.ndarray, W: np.ndarray, alpha: float) -> np.ndarra
 
     Days where every name has a return share one LU factorisation (fast).
     Days with gaps are solved on the sub-graph of names that traded.
+
+    A stock without a single link in the graph used that day has no peers, so
+    it has no peer-implied return and its residual is NaN. (The solver itself
+    would return a tiny number, which the z-score would turn into a signal.)
     """
     out = np.full_like(X, np.nan)
     finite = np.isfinite(X)
@@ -77,14 +81,18 @@ def residuals_for_block(X: np.ndarray, W: np.ndarray, alpha: float) -> np.ndarra
     if full.any():
         lu = la.lu_factor(_system(W, alpha))
         H = la.lu_solve(lu, X[full].T)
-        out[full] = X[full] - H.T
+        R = X[full] - H.T
+        R[:, W.sum(axis=1) == 0] = np.nan          # stocks without peers
+        out[full] = R
     for i in np.where(~full)[0]:
         v = finite[i]
         if v.sum() < MIN_NAMES:
             continue
         Wv = W[np.ix_(v, v)]
         h = la.solve(_system(Wv, alpha), X[i, v], assume_a="sym")
-        out[i, v] = X[i, v] - h
+        r = X[i, v] - h
+        r[Wv.sum(axis=1) == 0] = np.nan            # none of its peers traded today
+        out[i, v] = r
     return out
 
 
