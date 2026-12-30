@@ -20,6 +20,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
 OUT = "results"
+ORIGINAL = os.path.join(OUT, "original")     # the run before CORRECTION.md, kept unchanged
 
 # Chart colours, light background.
 SURFACE, INK, INK2, GRID = "#fcfcfb", "#0b0b0b", "#52514e", "#e4e3df"
@@ -93,7 +94,7 @@ def chart_windows(byw: pd.DataFrame, path: str) -> None:
                                        ("spy_buy_hold_return", "SPY", C_SPY))):
         ax.bar(x + (i - 1) * (w + 0.02), byw[col] * 100, width=w, color=c, label=lab, edgecolor=SURFACE, lw=1)
     ax.axhline(0, color=INK2, lw=0.8)
-    ax.set_xticks(x, [t.split("→")[0][:4] + ("*" if t.endswith("09-30") else "") for t in byw["test"]])
+    ax.set_xticks(x, [t.split("→")[0][:4] + ("" if "-12-" in t.split("→")[1] else "*") for t in byw["test"]])
     _style(ax)
     ax.set_ylabel("Return in test window %", color=INK2, fontsize=9)
     lo, hi = ax.get_ylim()
@@ -151,6 +152,38 @@ def read_text(path: str) -> str:
         return f.read()
 
 
+def comparison_tables(new: dict, old: dict, new_win: pd.DataFrame, old_win: pd.DataFrame,
+                      new_byw: pd.DataFrame, old_byw: pd.DataFrame) -> tuple[str, str, str]:
+    """Original next to corrected: headline, chosen parameters, result per year."""
+    head = ["| Book | Original: CAGR | Sharpe | Max drawdown | Corrected: CAGR | Sharpe | Max drawdown |",
+            "|---|---|---|---|---|---|---|"]
+    for key, name in (("oos_base", "Strategy, base costs"), ("oos_stress", "Strategy, stress costs"),
+                      ("oos_gross", "Same signals, zero costs (diagnostic)"),
+                      ("ew_universe", "Equal-weight universe"), ("spy_buy_hold", "SPY buy and hold")):
+        cells = []
+        for s in (old, new):
+            cells += [pct(s[key]["cagr"]), f2(s[key]["sharpe"]), pct(s[key]["max_drawdown"])]
+        head.append(f"| {name} | " + " | ".join(cells) + " |")
+    head.append(f"| Trades (base costs) | {old['oos_base']['n_trades']:,} | | | {new['oos_base']['n_trades']:,} | | |")
+
+    names = [c for c in new_win.columns if c.startswith("p_")]
+    par = ["| Test year | Run | Train Sharpe | " + " | ".join(c[2:] for c in names) + " |",
+           "|---" * (3 + len(names)) + "|"]
+    for (_, o), (_, n) in zip(old_win.iterrows(), new_win.iterrows(), strict=True):
+        for label, r in (("original", o), ("corrected", n)):
+            par.append(f"| {r['test'][:4]} | {label} | {f2(r['train_sharpe'])} | "
+                       + " | ".join(str(r[c]) for c in names) + " |")
+
+    year = ["| Test year | Base: original | corrected | Stress: original | corrected | Zero costs: original | corrected | Trades: original | corrected |",
+            "|---|---|---|---|---|---|---|---|---|"]
+    for (_, o), (_, n) in zip(old_byw.iterrows(), new_byw.iterrows(), strict=True):
+        cells = []
+        for col in ("strategy_base_return", "strategy_stress_return", "strategy_gross_diagnostic_return"):
+            cells += [pct(o[col]), pct(n[col])]
+        year.append(f"| {n['test'][:4]} | " + " | ".join(cells) + f" | {int(o['trades'])} | {int(n['trades'])} |")
+    return "\n".join(head), "\n".join(par), "\n".join(year)
+
+
 def main() -> None:
     s = json.loads(read_text(os.path.join(OUT, "summary.json")))
     daily = pd.read_csv(os.path.join(OUT, "oos_daily.csv"), index_col=0, parse_dates=True)
@@ -158,9 +191,13 @@ def main() -> None:
     win = pd.read_csv(os.path.join(OUT, "windows.csv"))
     nb = pd.read_csv(os.path.join(OUT, "neighbours.csv"))
     trials = pd.read_csv(os.path.join(OUT, "all_trials.csv"))
-    timing = json.loads(read_text(os.path.join(OUT, "timing.json"))) if os.path.exists(os.path.join(OUT, "timing.json")) else {}
     narrative = read_text(os.path.join(OUT, "NARRATIVE.md")) if os.path.exists(os.path.join(OUT, "NARRATIVE.md")) else \
         "_Plain-language summary not written yet._"
+
+    cmp_head, cmp_par, cmp_year = comparison_tables(
+        s, json.loads(read_text(os.path.join(ORIGINAL, "summary.json"))),
+        win, pd.read_csv(os.path.join(ORIGINAL, "windows.csv")),
+        byw, pd.read_csv(os.path.join(ORIGINAL, "oos_by_window.csv")))
 
     boundaries = [pd.Timestamp(t.split("→")[0]) for t in byw["test"]]
     chart_equity(daily, boundaries, os.path.join(OUT, "equity_drawdown.png"))
@@ -232,8 +269,8 @@ def main() -> None:
 > test windows are stitched together. Training figures are marked IS (in-sample). Period **{first_d} → {last_d}**, universe =
 > **point-in-time S&P 500 members with Yahoo Finance prices**, long/short, costs
 > stated below. **Survivorship bias remains** (delisted members are missing). For a
-> long/short book its direction is unknown. **Known issues** in this original run are
-> listed in section 8 and in `AUDIT.md`. The news and AI parts of the old bot were
+> long/short book its direction is unknown. This is the **corrected** run. Section 2
+> compares it with the original; `CORRECTION.md` has the plan, written beforehand. The news and AI parts of the old bot were
 > **never tested** (no historical headline data).
 
 ## 1. Headline — out-of-sample, {first_d} → {last_d}
@@ -263,14 +300,36 @@ on $100,000 starting capital. Exit reasons (base): {reasons}.
 
 ![Equity and drawdown](equity_drawdown.png)
 
-## 2. Plain-language summary
+## 2. Original and corrected
+
+The original run had three errors: a stock without linked peers still got a signal, the
+filter for reused tickers used future trading volume, and the last day was incomplete.
+`CORRECTION.md` describes the fixes and was published before the corrected run. The original
+files are in `results/original/`. The original period ends on 2026-09-30, the corrected one on
+{last_d}.
+
+{cmp_head}
+
+**A different number is not new evidence.** This data was examined repeatedly, and part of the
+effect of the correction was known beforehand.
+
+Return per test year:
+
+{cmp_year}
+
+Chosen parameters:
+
+{cmp_par}
+
+## 3. Plain-language summary
 
 {narrative}
 
-## 3. Method
+## 4. Method
 
 **Strategy.** Every 21 trading days, link S&P 500 members whose daily returns
-were correlated ≥ `threshold` over the last `lookback` days. Each day, compute
+were correlated ≥ `threshold` over the last `lookback` days. A stock without links has no
+peers and gets no signal. Each day, compute
 every stock's *peer-implied* return by graph smoothing, `h = (I + αL)⁻¹x`, and the
 residual `x − h`. Standardise the residual against that stock's previous
 `z_window` residuals → z-score. At the close: **buy** the most negative
@@ -293,8 +352,9 @@ with prices per day.
 *Data cleaning (every step listed):* (1) **ticker-reuse screen** — Yahoo files
 prices under today's owner of a ticker, so some old index tickers show a
 different company (e.g. "EP" = El Paso Corp until 2012, a tiny firm today).
-Stocks with median dollar volume < $5M on their index-member days are never
-traded: {', '.join(f"{k} (${v}M)" for k, v in (qa.get('excluded_ticker_reuse') or {}).items())}.
+A stock is left out on every day that its median dollar volume so far, on index-member
+days up to and including that day, is below $5M. Days left out:
+{', '.join(f"{k} ({v:,})" for k, v in (qa.get('excluded_ticker_reuse_days') or {}).items())}.
 (2) **DHR** prices before the 2016 Fortive spin-off are blanked (Yahoo's adjusted
 history is mis-scaled, creating a fake +61% day). (3) Every remaining
 |daily return| > 50% on a member day ({qa.get('abs_daily_return_gt_50pct_on_member_days')}) was checked:
@@ -350,10 +410,8 @@ pruned {tc.get('PRUNED', 0):,}, failed {tc.get('FAIL', 0):,}. Plus {meta.get('ne
 robustness evaluations (the chosen sets and their neighbours, below) that were **not** used to choose anything.
 Optimisation wall-clock: {meta.get('optimisation_seconds', float('nan')) / 60:.1f} min
 (budget {meta['budget_min']:.0f} min; deadline hit: {meta.get('deadline_hit')}).
-One backtest (3 years, default params): {timing.get('total_seconds', float('nan')):.1f} s
-(signals {timing.get('signal_seconds', float('nan')):.1f} s + simulation {timing.get('sim_seconds', float('nan')):.1f} s).
 
-## 4. Results by sub-period (each test window, out-of-sample)
+## 5. Results by sub-period (each test window, out-of-sample)
 
 {chr(10).join(wtab)}
 
@@ -362,7 +420,7 @@ universe in **{n_beat_ew} of {len(byw)}**.
 
 ![Per-window returns](oos_by_window.png)
 
-## 5. Chosen parameters per window (stability check)
+## 6. Chosen parameters per window (stability check)
 
 Parameters that jump around from window to window are a sign the optimiser is
 fitting noise. **DSR** = Deflated Sharpe Ratio of the chosen in-sample result
@@ -372,27 +430,27 @@ selection effect; < 0.95 = the in-sample "best" is not statistically convincing)
 
 {chr(10).join(ptab)}
 
-## 6. Robustness — neighbouring parameters
+## 7. Robustness — neighbouring parameters
 
 For each window, every parameter was moved one grid step up/down (one at a time)
 and re-traded on the same test window. A real edge should survive small changes;
 a lone spike surrounded by bad neighbours is overfitting. (These runs start each
-test window with no positions, so "chosen" can differ slightly from section 4,
+test window with no positions, so "chosen" can differ slightly from section 5,
 where positions carry over between windows.)
 
 {chr(10).join(ntab)}
 
 ![Neighbour robustness](neighbours.png)
 
-## 7. Convergence
+## 8. Convergence
 
 {chr(10).join(ctab)}
 
 If the best in-sample score was still improving near the last trial, the search
 had **not converged** — more trials might find a better *in-sample* score (which,
-per sections 5–6, would not necessarily help out-of-sample).
+per sections 6–7, would not necessarily help out-of-sample).
 
-## 8. Limitations — read before quoting any number
+## 9. Limitations — read before quoting any number
 
 1. **Survivorship bias (direction unknown).** Only {pctu(man.get('member_day_coverage') or float('nan'))} of index member-days have prices;
    the missing members are mostly companies that were acquired, went bankrupt or
@@ -400,10 +458,8 @@ per sections 5–6, would not necessarily help out-of-sample).
    longs *and* shorts, so missing stocks could have helped or hurt it.
 2. **News and AI parts never tested.** The old bot's headline gates, LSTM forecast and
    "brain" model are absent. This is the price-only idea.
-3. **Known issues in this original run**, to be corrected in a separate step: a stock with
-   no linked peers still got a signal; the ticker-reuse screen used future trading volume
-   (the one look-ahead found); and 2026-09-30 is an incomplete trading day, because the
-   data was downloaded before the close.
+3. **Reused data.** The years up to 2026 were examined repeatedly, before and during the
+   correction. This is not a fresh test, and a t-statistic above 2 would not change that.
 4. **Costs are modelled, not measured.** Flat bps per side; no market-impact curve,
    no hard-to-borrow names, no borrow recalls, no short-sale restrictions. Fills at
    the open assume the open price was obtainable.
@@ -419,7 +475,7 @@ per sections 5–6, would not necessarily help out-of-sample).
    a stock that leaves the index can stay in it until the next rebuild. H&R Block (HRB) was
    bought on 2020-09-21, the day it left the index, and sold a day later.
 
-## 9. Reproduce
+## 10. Reproduce
 
 ```
 python -m pip install -r requirements-backtest.txt
@@ -437,7 +493,8 @@ Versions: Python {meta['python']}, numpy {meta['numpy']}, pandas {meta['pandas']
 Files: `oos_daily.csv` (equity curves + exposure), `oos_trades_base.csv` /
 `oos_trades_stress.csv` (every closed trade, without prices), `oos_by_window.csv`, `windows.csv`
 (chosen params), `all_trials.csv` (every Optuna trial), `neighbours.csv`,
-`convergence.csv`, `summary.json`, `timing.json`, `optuna/` (checkpoints).
+`convergence.csv`, `summary.json`, `optuna/` (checkpoints), `original/` (the run before the
+correction).
 """
     with open(os.path.join(OUT, "REPORT.md"), "w", encoding="utf-8", newline="\n") as f:
         f.write(md)

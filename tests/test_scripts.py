@@ -87,3 +87,19 @@ def test_console_messages_can_be_printed_on_windows():
                 for part in ast.walk(call):
                     if isinstance(part, ast.Constant) and isinstance(part.value, str):
                         part.value.encode("cp1252")       # raises if it can't be printed
+
+
+def test_comparison_puts_original_before_corrected():
+    def run(value):
+        book = {"cagr": value, "sharpe": value, "max_drawdown": -0.1, "n_trades": 7}
+        summary = dict.fromkeys(("oos_base", "oos_stress", "oos_gross", "ew_universe", "spy_buy_hold"), book)
+        windows = pd.DataFrame({"test": ["2019-01-02→2019-12-31"], "train_sharpe": [value], "p_alpha": [value]})
+        by_year = pd.DataFrame({"test": ["2019-01-02→2019-12-31"], "trades": [7], "strategy_base_return": [value],
+                                "strategy_stress_return": [value], "strategy_gross_diagnostic_return": [value]})
+        return summary, windows, by_year
+
+    old, new = run(0.01), run(0.02)
+    head, params, year = make_report.comparison_tables(new[0], old[0], new[1], old[1], new[2], old[2])
+    assert "| Strategy, base costs | +1.0% | 0.01 | -10.0% | +2.0% | 0.02 | -10.0% |" in head
+    assert "| 2019 | original | 0.01 | 0.01 |" in params and "| 2019 | corrected | 0.02 | 0.02 |" in params
+    assert "| 2019 | +1.0% | +2.0% | +1.0% | +2.0% | +1.0% | +2.0% | 7 | 7 |" in year
